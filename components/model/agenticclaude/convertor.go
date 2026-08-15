@@ -281,6 +281,9 @@ func assistantGenTextToBlockParam(text *schema.AssistantGenText) (anthropic.Cont
 }
 
 func reasoningToBlockParam(reasoning *schema.Reasoning) (anthropic.ContentBlockParamUnion, error) {
+	if reasoning.ClaudeExtension != nil && reasoning.ClaudeExtension.RedactedThinking != nil {
+		return anthropic.NewRedactedThinkingBlock(reasoning.ClaudeExtension.RedactedThinking.Data), nil
+	}
 	return anthropic.NewThinkingBlock(reasoning.Signature, reasoning.Text), nil
 }
 
@@ -599,8 +602,11 @@ func toAgenticContentBlock(block any) (*schema.ContentBlock, error) {
 		}), nil
 
 	case anthropic.RedactedThinkingBlock:
-		// Drop redacted thinking block
-		return nil, nil
+		return schema.NewContentBlock(&schema.Reasoning{
+			ClaudeExtension: &claude.ReasoningExtension{
+				RedactedThinking: &claude.RedactedThinking{Data: item.Data},
+			},
+		}), nil
 
 	case anthropic.ServerToolUseBlock:
 		contentBlock, err := serverToolUseToContentBlock(item)

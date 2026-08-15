@@ -75,6 +75,32 @@ func TestToMessageStreamingChunk(t *testing.T) {
 		}
 	})
 
+	t.Run("content block start redacted thinking event", func(t *testing.T) {
+		c := newStreamConverter()
+		event := mustMessageStreamEvent(t, `{
+			"type":"content_block_start",
+			"index":2,
+			"content_block":{"type":"redacted_thinking","data":"secret"}
+		}`)
+
+		chunk, err := c.toMessageStreamingChunk(event)
+		if err != nil {
+			t.Fatalf("toMessageStreamingChunk() error = %v", err)
+		}
+		if chunk == nil || len(chunk.ContentBlocks) != 1 {
+			t.Fatalf("chunk = %#v", chunk)
+		}
+		reasoning := chunk.ContentBlocks[0].Reasoning
+		if reasoning == nil || reasoning.ClaudeExtension == nil ||
+			reasoning.ClaudeExtension.RedactedThinking == nil ||
+			reasoning.ClaudeExtension.RedactedThinking.Data != "secret" {
+			t.Fatalf("content block = %#v", chunk.ContentBlocks[0])
+		}
+		if c.blockKinds[2] != schema.ContentBlockTypeReasoning {
+			t.Fatalf("blockKinds[2] = %q", c.blockKinds[2])
+		}
+	})
+
 	t.Run("content block delta text event", func(t *testing.T) {
 		c := newStreamConverter()
 		event := mustMessageStreamEvent(t, `{

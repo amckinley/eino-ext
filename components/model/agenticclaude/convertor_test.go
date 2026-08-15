@@ -288,6 +288,9 @@ func TestToAnthropicMessages(t *testing.T) {
 			ContentBlocks: []*schema.ContentBlock{
 				schema.NewContentBlock(&schema.AssistantGenText{Text: "answer"}),
 				schema.NewContentBlock(&schema.Reasoning{Text: "thinking", Signature: "sig_1"}),
+				schema.NewContentBlock(&schema.Reasoning{ClaudeExtension: &claudeschema.ReasoningExtension{
+					RedactedThinking: &claudeschema.RedactedThinking{Data: "secret"},
+				}}),
 				schema.NewContentBlock(&schema.FunctionToolCall{
 					CallID:    "call_tool",
 					Name:      "get_weather",
@@ -328,6 +331,8 @@ func TestToAnthropicMessages(t *testing.T) {
 		`"tool_name":"tool_a"`,
 		`"thinking":"thinking"`,
 		`"signature":"sig_1"`,
+		`"type":"redacted_thinking"`,
+		`"data":"secret"`,
 		`"type":"tool_use"`,
 		`"name":"web_search"`,
 	} {
@@ -391,8 +396,8 @@ func TestToAgenticMessage(t *testing.T) {
 	if msg.Role != schema.AgenticRoleTypeAssistant {
 		t.Fatalf("role = %q, want assistant", msg.Role)
 	}
-	if len(msg.ContentBlocks) != 3 {
-		t.Fatalf("len(msg.ContentBlocks) = %d, want 3", len(msg.ContentBlocks))
+	if len(msg.ContentBlocks) != 4 {
+		t.Fatalf("len(msg.ContentBlocks) = %d, want 4", len(msg.ContentBlocks))
 	}
 	if msg.ContentBlocks[0].AssistantGenText == nil || msg.ContentBlocks[0].AssistantGenText.Text != "hello" {
 		t.Fatalf("text block = %#v", msg.ContentBlocks[0])
@@ -402,6 +407,12 @@ func TestToAgenticMessage(t *testing.T) {
 	}
 	if msg.ContentBlocks[2].FunctionToolCall == nil || msg.ContentBlocks[2].FunctionToolCall.Arguments != `{"city":"beijing"}` {
 		t.Fatalf("tool call block = %#v", msg.ContentBlocks[2])
+	}
+	if msg.ContentBlocks[3].Reasoning == nil ||
+		msg.ContentBlocks[3].Reasoning.ClaudeExtension == nil ||
+		msg.ContentBlocks[3].Reasoning.ClaudeExtension.RedactedThinking == nil ||
+		msg.ContentBlocks[3].Reasoning.ClaudeExtension.RedactedThinking.Data != "secret" {
+		t.Fatalf("redacted thinking block = %#v", msg.ContentBlocks[3])
 	}
 	if msg.ResponseMeta == nil || msg.ResponseMeta.ClaudeExtension == nil || msg.ResponseMeta.ClaudeExtension.ID != "msg_1" {
 		t.Fatalf("response meta = %#v", msg.ResponseMeta)
@@ -423,13 +434,16 @@ func TestToAgenticContentBlock(t *testing.T) {
 		}
 	})
 
-	t.Run("redacted thinking dropped", func(t *testing.T) {
-		block, err := toAgenticContentBlock(anthropic.RedactedThinkingBlock{})
+	t.Run("redacted thinking preserved", func(t *testing.T) {
+		block, err := toAgenticContentBlock(anthropic.RedactedThinkingBlock{Data: "secret"})
 		if err != nil {
 			t.Fatalf("toAgenticContentBlock() error = %v", err)
 		}
-		if block != nil {
-			t.Fatalf("block = %#v, want nil", block)
+		if block == nil || block.Reasoning == nil ||
+			block.Reasoning.ClaudeExtension == nil ||
+			block.Reasoning.ClaudeExtension.RedactedThinking == nil ||
+			block.Reasoning.ClaudeExtension.RedactedThinking.Data != "secret" {
+			t.Fatalf("block = %#v", block)
 		}
 	})
 

@@ -79,6 +79,8 @@ func (c *streamConverter) toStreamingStartBlock(index int64, block any) (content
 		return c.toStreamingTextStartBlock(index, item), nil
 	case anthropic.ThinkingBlock:
 		return c.toStreamingThinkingStartBlock(index, item), nil
+	case anthropic.RedactedThinkingBlock:
+		return c.toStreamingRedactedThinkingStartBlock(index, item), nil
 	case anthropic.ToolUseBlock:
 		return c.toStreamingFunctionToolCallStartBlock(index, item), nil
 	case anthropic.ServerToolUseBlock:
@@ -270,6 +272,15 @@ func (c *streamConverter) toStreamingThinkingStartBlock(index int64, block anthr
 	return schema.NewContentBlockChunk(&schema.Reasoning{
 		Text:      block.Thinking,
 		Signature: block.Signature,
+	}, &schema.StreamingMeta{Index: int(index)})
+}
+
+func (c *streamConverter) toStreamingRedactedThinkingStartBlock(index int64, block anthropic.RedactedThinkingBlock) *schema.ContentBlock {
+	c.blockKinds[index] = schema.ContentBlockTypeReasoning
+	return schema.NewContentBlockChunk(&schema.Reasoning{
+		ClaudeExtension: &claude.ReasoningExtension{
+			RedactedThinking: &claude.RedactedThinking{Data: block.Data},
+		},
 	}, &schema.StreamingMeta{Index: int(index)})
 }
 
